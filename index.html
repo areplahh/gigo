@@ -1,143 +1,276 @@
-<!DOCTYPE html>
-<html lang="ms"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Ronda</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<style>
-body{margin:0;overflow:hidden;background:#87b5d6;font-family:Arial,sans-serif;touch-action:none}
-#sign{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#006b3f;color:#fff;border:3px solid #fff;border-radius:10px;padding:8px 16px;text-align:center;z-index:5;min-width:300px;box-shadow:0 4px 14px #0008}
-#sign b{font-size:19px}#sign small{display:block;font-size:14px;margin-top:3px}
-#road{position:fixed;top:92px;left:50%;transform:translateX(-50%);background:#000a;color:#fff;padding:5px 12px;border-radius:20px;z-index:5;font-size:14px;white-space:nowrap}
-#info{position:fixed;top:10px;left:10px;background:#000a;color:#fff;padding:8px;border-radius:10px;z-index:5;font-size:13px}
-button{position:fixed;z-index:6;border:0;border-radius:50%;width:78px;height:78px;font-weight:bold;color:#fff;background:#0009}
-#gas{right:18px;bottom:95px;background:#159947}#brake{right:110px;bottom:18px;background:#c62828}
-#left{left:18px;bottom:18px}#right{left:110px;bottom:18px}
-#speed{position:fixed;right:18px;bottom:185px;background:#000a;color:#fff;border-radius:50%;width:82px;height:82px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:bold;z-index:5}
-.top{width:auto;height:auto;border-radius:20px;padding:9px 13px;top:10px}
-#night{right:110px}#rain{right:18px}
-</style></head><body>
-<div id="info">RONDA v4.3<br>Memuatkan peta LATAR...</div>
-<div id="sign"><b>E25 Lebuhraya Kuala Lumpur–Kuala Selangor</b><small id="exit">Mencari exit terdekat...</small></div>
-<div id="road">E25 Lebuhraya Kuala Lumpur–Kuala Selangor</div>
-<div id="speed">0</div>
-<button class="top" id="night">🌙 Malam</button><button class="top" id="rain">🌧 Hujan</button>
-<button id="left">◀</button><button id="right">▶</button><button id="brake">BRAKE<br>REV</button><button id="gas">GAS</button>
-<script>
-const LAT=3.3060,LON=101.4150;
-const exits=[
- {n:"2501 Ijok",dest:"Kuala Selangor • Bestari Jaya • Laluan Persekutuan 54",lat:3.315,lon:101.385},
- {n:"2502 Eco Grandeur",dest:"Alam Jaya • Alam Perdana",lat:3.300,lon:101.438},
- {n:"2503 Puncak Alam",dest:"Kota Puteri • Kuang • Sungai Buloh",lat:3.290,lon:101.478},
- {n:"2504 Bandar Tasik Puteri",dest:"Bandar Country Homes • Batu Arang",lat:3.298,lon:101.522},
- {n:"2506 Kuang",dest:"Kuala Lumpur • Rawang • Shah Alam",lat:3.285,lon:101.560},
- {n:"2508 Templer's Park",dest:"Rawang • Batu Caves",lat:3.295,lon:101.610}];
-let scene=new THREE.Scene();scene.background=new THREE.Color(0x87b5d6);scene.fog=new THREE.Fog(0x87b5d6,350,1900);
-let camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,4000);
-let renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
-scene.add(new THREE.AmbientLight(0xffffff,.9));
-let sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(200,300,100);scene.add(sun);
-let ground=new THREE.Mesh(new THREE.BoxGeometry(7000,.2,7000),new THREE.MeshLambertMaterial({color:0x5d8a48}));
-ground.position.y=-.15;scene.add(ground);
-const X=lon=>(lon-LON)*111320*Math.cos(LAT*Math.PI/180), Z=lat=>-(lat-LAT)*110540;
-let roads=[],pos=new THREE.Vector3(0,0,0),angle=Math.PI/2,speed=0,keys={};
-function roadWidth(t){return t=="motorway"?15:t=="motorway_link"?8:t=="trunk"?13:t=="primary"?11:t=="secondary"?9:t=="tertiary"?8:6}
-function drawRoad(pts,tags){
- let w=roadWidth(tags.highway),mat=new THREE.MeshLambertMaterial({color:tags.highway=="motorway"?0x1f1f1f:0x333333});
- for(let i=0;i<pts.length-1;i++){
-  let a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<1)continue;
-  let m=new THREE.Mesh(new THREE.BoxGeometry(w,.12,len+1.5),mat);
-  m.rotation.y=Math.atan2(dx,dz);m.position.set((a.x+b.x)/2,.03,(a.z+b.z)/2);scene.add(m);
-  roads.push({a,b,tags});
-  if(tags.highway=="motorway")[-w/2+.4,w/2-.4].forEach(off=>{
-   let e=new THREE.Mesh(new THREE.BoxGeometry(.3,.14,len),new THREE.MeshBasicMaterial({color:0xffffff}));
-   let r=Math.atan2(dx,dz);e.rotation.y=r;
-   e.position.set((a.x+b.x)/2+Math.cos(r)*off,.08,(a.z+b.z)/2-Math.sin(r)*off);scene.add(e);});
+
+/* ==========================================
+   RONDA - MALAYSIA HIGHWAY SIGN SYSTEM V2
+========================================== */
+
+function makeSign(text,color=0x006b35,width=9,height=3,route=''){
+
+ const g=new THREE.Group();
+
+ // Signboard body
+ const board=new THREE.Mesh(
+  new THREE.BoxGeometry(width,height,.18),
+  new THREE.MeshStandardMaterial({
+   color:color,
+   roughness:.8
+  })
+ );
+
+ board.position.y=5.2;
+ board.castShadow=true;
+ g.add(board);
+
+ // Canvas sign graphics
+ const canvas=document.createElement('canvas');
+ canvas.width=1200;
+ canvas.height=420;
+
+ const ctx=canvas.getContext('2d');
+
+ ctx.fillStyle='#ffffff';
+ ctx.fillRect(0,0,1200,420);
+
+ ctx.fillStyle='#006b35';
+ ctx.fillRect(8,8,1184,404);
+
+ // Route marker
+ if(route){
+
+  ctx.fillStyle='#ffdf00';
+  ctx.fillRect(35,35,145,100);
+
+  ctx.fillStyle='#111111';
+  ctx.font='bold 65px Arial';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText(route,107,85);
  }
-}
-function isLATAR(t){return t.highway=="motorway"&&((t.ref||"").replace(/\s/g,"").includes("E25")||(t.name||"").includes("Kuala Selangor")||(t.name||"").includes("LATAR"))}
-function snapToLATAR(){
- let best=null,bd=1e18,e25=0,motorway=0;
- roads.forEach(r=>{
-  if(r.tags.highway=="motorway")motorway++;
-  if(!isLATAR(r.tags))return;e25++;
-  let mx=(r.a.x+r.b.x)/2,mz=(r.a.z+r.b.z)/2,d=mx*mx+mz*mz;
-  if(d<bd){bd=d;best=r}});
- if(best){
-  pos.set((best.a.x+best.b.x)/2,0,(best.a.z+best.b.z)/2);
-  let dx=best.b.x-best.a.x,dz=best.b.z-best.a.z;
-  if(dx<0){dx=-dx;dz=-dz}
-  angle=Math.atan2(dx,dz);
+
+ ctx.fillStyle='#ffffff';
+ ctx.textAlign='center';
+ ctx.textBaseline='middle';
+
+ const lines=text.split('\n');
+
+ if(lines.length===1){
+  ctx.font='bold 75px Arial';
+  ctx.fillText(lines[0],650,210,950);
+ }else{
+  ctx.font='bold 60px Arial';
+
+  lines.forEach((line,i)=>{
+   ctx.fillText(
+    line,
+    650,
+    145+i*115,
+    950
+   );
+  });
  }
- return {e25,motorway,found:!!best};
+
+ const texture=new THREE.CanvasTexture(canvas);
+ texture.colorSpace=THREE.SRGBColorSpace;
+
+ const face=new THREE.Mesh(
+  new THREE.PlaneGeometry(width-.12,height-.12),
+  new THREE.MeshBasicMaterial({
+   map:texture,
+   side:THREE.DoubleSide
+  })
+ );
+
+ face.position.set(0,5.2,.105);
+ g.add(face);
+
+ // Metal support
+ const metal=new THREE.MeshStandardMaterial({
+  color:0x777777,
+  metalness:.7,
+  roughness:.4
+ });
+
+ for(const x of [-width*.35,width*.35]){
+
+  const pole=new THREE.Mesh(
+   new THREE.CylinderGeometry(.09,.12,5.2,10),
+   metal
+  );
+
+  pole.position.set(x,2.6,0);
+  pole.castShadow=true;
+  g.add(pole);
+ }
+
+ return g;
 }
-async function loadMap(){
- let q=`[out:json][timeout:25];(way["highway"](around:3000,${LAT},${LON});way["building"](around:1200,${LAT},${LON}););out geom;`;
- try{
-  let r=await fetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q));
-  let j=await r.json(),rc=0,bc=0;
-  j.elements.forEach(e=>{if(!e.geometry)return;
-   let pts=e.geometry.map(p=>({x:X(p.lon),z:Z(p.lat)}));
-   if(e.tags&&e.tags.highway){drawRoad(pts,e.tags);rc++}
-   else if(e.tags&&e.tags.building&&pts.length>2){
-    let cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cz=pts.reduce((s,p)=>s+p.z,0)/pts.length;
-    let h=6+Math.random()*12,b=new THREE.Mesh(new THREE.BoxGeometry(12,h,12),new THREE.MeshLambertMaterial({color:0xd8cfc0}));
-    b.position.set(cx,h/2,cz);scene.add(b);bc++;}});
-  let d=snapToLATAR();
-  document.getElementById("info").innerHTML=`RONDA v4.3<br>E25 LATAR • Ijok → Rawang<br>${rc} jalan • ${bc} bangunan<br>DEBUG motorway:${d.motorway} E25:${d.e25} snap:${d.found?"OK":"GAGAL"}`;
- }catch(e){document.getElementById("info").textContent="Peta gagal dimuatkan, refresh semula";}
+
+
+function placeSign(x,z,angle,text,color=0x006b35,width=9,route=''){
+
+ const sign=makeSign(text,color,width,3,route);
+
+ sign.position.set(x,0,z);
+
+ sign.rotation.y=angle;
+
+ world.add(sign);
 }
-loadMap();
-let car=new THREE.Group();
-let body=new THREE.Mesh(new THREE.BoxGeometry(1.9,.55,4.2),new THREE.MeshLambertMaterial({color:0xd92323}));body.position.y=.55;car.add(body);
-let cabin=new THREE.Mesh(new THREE.BoxGeometry(1.7,.55,2),new THREE.MeshLambertMaterial({color:0x18222e}));cabin.position.set(0,1.05,-.2);car.add(cabin);
-[[-.85,1.35],[.85,1.35],[-.85,-1.35],[.85,-1.35]].forEach(p=>{
- let w=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.25,14),new THREE.MeshLambertMaterial({color:0x111111}));
- w.rotation.z=Math.PI/2;w.position.set(p[0],.36,p[1]);car.add(w);});
-let head=new THREE.SpotLight(0xfff2b0,0,90,.5,.4);head.position.set(0,1,2);car.add(head);car.add(head.target);head.target.position.set(0,0,30);
-scene.add(car);
-["gas","brake","left","right"].forEach(id=>{
- let el=document.getElementById(id),old=el.style.background;
- let on=e=>{e.preventDefault();keys[id]=true;el.style.background="#f9a825"};
- let off=e=>{e.preventDefault();keys[id]=false;el.style.background=old};
- el.addEventListener("touchstart",on,{passive:false});
- el.addEventListener("touchend",off,{passive:false});
- el.addEventListener("touchcancel",off,{passive:false});
- el.onmousedown=on;el.onmouseup=off;el.onmouseleave=()=>{keys[id]=false;el.style.background=old};
-});
-let night=false,rain=false;
-document.getElementById("night").onclick=()=>{night=!night;scene.background.set(night?0x07111f:0x87b5d6);scene.fog.color.copy(scene.background);head.intensity=night?2.2:0};
-let rainPts;{let g=new THREE.BufferGeometry(),a=[];for(let i=0;i<1200;i++)a.push((Math.random()-.5)*160,Math.random()*60,(Math.random()-.5)*160);
-g.setAttribute("position",new THREE.Float32BufferAttribute(a,3));
-rainPts=new THREE.Points(g,new THREE.PointsMaterial({color:0xcfe8ff,size:.35}));rainPts.visible=false;scene.add(rainPts);}
-document.getElementById("rain").onclick=()=>{rain=!rain;rainPts.visible=rain};
-function nearestRoad(){
- let best=1e18,name="E25 Lebuhraya Kuala Lumpur–Kuala Selangor";
- roads.forEach(r=>{let mx=(r.a.x+r.b.x)/2,mz=(r.a.z+r.b.z)/2,d=(pos.x-mx)**2+(pos.z-mz)**2;
-  if(d<best){best=d;let t=r.tags;
-   name=(t.ref?t.ref+" ":"")+(t.name||(t.highway=="motorway"?"Lebuhraya Kuala Lumpur–Kuala Selangor":"Jalan Tanpa Nama"));}});
- document.getElementById("road").textContent=name;
- let ex=exits.map(e=>({n:e.n,dest:e.dest,dist:Math.hypot(pos.x-X(e.lon),pos.z-Z(e.lat))})).sort((a,b)=>a.dist-b.dist)[0];
- document.getElementById("exit").textContent=`Exit ${ex.n} • ${ex.dest} • ${Math.round(ex.dist)} m`;
+
+
+/* ==========================================
+   HIGHWAY GUIDE SIGNS
+========================================== */
+
+function buildRoadSigns(){
+
+ for(const r of roads){
+
+  if(!r.points||r.points.length<2)continue;
+
+  const highway=[
+   'motorway',
+   'motorway_link',
+   'trunk',
+   'trunk_link',
+   'primary'
+  ].includes(r.type);
+
+  if(!highway)continue;
+
+  let distance=0;
+  let nextSign=r.type==='motorway'?350:500;
+
+  for(let i=0;i<r.points.length-1;i++){
+
+   const a=r.points[i];
+   const b=r.points[i+1];
+
+   const dx=b.x-a.x;
+   const dz=b.z-a.z;
+
+   const len=Math.hypot(dx,dz);
+
+   if(len<1)continue;
+
+   distance+=len;
+
+   if(distance<nextSign)continue;
+
+   distance=0;
+   nextSign=r.type==='motorway'?350:500;
+
+   const direction=Math.atan2(dx,dz);
+
+   // Place beside road
+   const side=r.width/2+5;
+
+   const x=(a.x+b.x)/2-Math.cos(direction)*side;
+   const z=(a.z+b.z)/2+Math.sin(direction)*side;
+
+   // Route and destination information
+   const route=r.ref||'';
+   const roadName=r.name||'';
+
+   let destination=r.destination||'';
+
+   if(!destination){
+    destination=roadName;
+   }
+
+   if(!destination&&!route)continue;
+
+   let text=destination;
+
+   if(route){
+    text=route+'\n'+destination;
+   }
+
+   const width=Math.max(
+    8,
+    Math.min(16,text.length*.35)
+   );
+
+   placeSign(
+    x,z,
+    direction,
+    text,
+    0x006b35,
+    width,
+    route
+   );
+  }
+ }
+
+
+ // Actual mapped exits and kilometer markers
+ for(const n of roadNodes){
+
+  if(n.type==='exit'){
+
+   const exit=n.tags.ref||n.tags.name||'';
+
+   const name=n.tags.name||'EXIT';
+
+   placeSign(
+    n.x,n.z,0,
+    'EXIT '+exit+'\n'+name,
+    0x006b35,
+    10
+   );
+  }
+
+
+  if(n.type==='milestone'){
+
+   const distance=n.tags.distance||n.tags.name;
+
+   if(!distance)continue;
+
+   const post=new THREE.Group();
+
+   const pole=new THREE.Mesh(
+    new THREE.BoxGeometry(.65,2.1,.4),
+    new THREE.MeshStandardMaterial({
+     color:0xffffff
+    })
+   );
+
+   pole.position.y=1.05;
+   post.add(pole);
+
+   const label=document.createElement('canvas');
+   label.width=256;
+   label.height=128;
+
+   const ctx=label.getContext('2d');
+
+   ctx.fillStyle='#006b35';
+   ctx.fillRect(0,0,256,128);
+
+   ctx.fillStyle='white';
+   ctx.font='bold 55px Arial';
+   ctx.textAlign='center';
+   ctx.textBaseline='middle';
+   ctx.fillText('KM '+distance,128,64);
+
+   const texture=new THREE.CanvasTexture(label);
+   texture.colorSpace=THREE.SRGBColorSpace;
+
+   const face=new THREE.Mesh(
+    new THREE.PlaneGeometry(.62,.48),
+    new THREE.MeshBasicMaterial({
+     map:texture,
+     side:THREE.DoubleSide
+    })
+   );
+
+   face.position.set(0,1.5,.21);
+   post.add(face);
+
+   post.position.set(n.x,0,n.z);
+   world.add(post);
+  }
+ }
+
+ console.log('RONDA: Highway sign system loaded');
 }
-let frame=0;
-function animate(){
- requestAnimationFrame(animate);
- if(keys.gas)speed=speed<0?Math.min(speed+.6,0):Math.min(speed+.12,42);
- if(keys.brake)speed=speed>0?Math.max(speed-.45,0):Math.max(speed-.18,-14);
- if(!keys.gas&&!keys.brake)speed*=speed>0?.995:.98;
- if(Math.abs(speed)<.02&&!keys.gas&&!keys.brake)speed=0;
- let steer=.022*Math.min(1,Math.abs(speed)/8)*(speed<0?-1:1);
- if(keys.left)angle+=steer;
- if(keys.right)angle-=steer;
- pos.x+=Math.sin(angle)*speed*.16;pos.z+=Math.cos(angle)*speed*.16;
- car.position.copy(pos);car.rotation.y=angle;
- camera.position.set(pos.x-Math.sin(angle)*11,6,pos.z-Math.cos(angle)*11);
- camera.lookAt(pos.x+Math.sin(angle)*18,1.5,pos.z+Math.cos(angle)*18);
- document.getElementById("speed").textContent=(speed<-.1?"R ":"")+Math.abs(Math.round(speed*3.2));
- if(rain)rainPts.position.set(pos.x,0,pos.z);
- if(frame++%30==0&&roads.length)nearestRoad();
- renderer.render(scene,camera);
-}
-animate();
-addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-</script></body></html>
