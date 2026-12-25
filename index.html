@@ -16,27 +16,27 @@ button{position:fixed;z-index:6;border:0;border-radius:50%;width:78px;height:78p
 .top{width:auto;height:auto;border-radius:20px;padding:9px 13px;top:10px}
 #night{right:110px}#rain{right:18px}
 </style></head><body>
-<div id="info">RONDA v4.2<br>Memuatkan peta LATAR...</div>
+<div id="info">RONDA v4.3<br>Memuatkan peta LATAR...</div>
 <div id="sign"><b>E25 Lebuhraya Kuala Lumpur–Kuala Selangor</b><small id="exit">Mencari exit terdekat...</small></div>
 <div id="road">E25 Lebuhraya Kuala Lumpur–Kuala Selangor</div>
 <div id="speed">0</div>
 <button class="top" id="night">🌙 Malam</button><button class="top" id="rain">🌧 Hujan</button>
 <button id="left">◀</button><button id="right">▶</button><button id="brake">BRAKE<br>REV</button><button id="gas">GAS</button>
 <script>
-const LAT=3.3180,LON=101.4100;
+const LAT=3.3060,LON=101.4150;
 const exits=[
- {n:"2501 Ijok",dest:"Kuala Selangor • Bestari Jaya • Laluan Persekutuan 54",lat:3.324,lon:101.378},
- {n:"2502 Eco Grandeur",dest:"Alam Jaya • Alam Perdana",lat:3.308,lon:101.438},
- {n:"2503 Puncak Alam",dest:"Kota Puteri • Kuang • Sungai Buloh",lat:3.300,lon:101.478},
- {n:"2504 Bandar Tasik Puteri",dest:"Bandar Country Homes • Batu Arang",lat:3.310,lon:101.522},
- {n:"2506 Kuang",dest:"Kuala Lumpur • Rawang • Shah Alam",lat:3.292,lon:101.560},
- {n:"2508 Templer's Park",dest:"Rawang • Batu Caves",lat:3.302,lon:101.610}];
+ {n:"2501 Ijok",dest:"Kuala Selangor • Bestari Jaya • Laluan Persekutuan 54",lat:3.315,lon:101.385},
+ {n:"2502 Eco Grandeur",dest:"Alam Jaya • Alam Perdana",lat:3.300,lon:101.438},
+ {n:"2503 Puncak Alam",dest:"Kota Puteri • Kuang • Sungai Buloh",lat:3.290,lon:101.478},
+ {n:"2504 Bandar Tasik Puteri",dest:"Bandar Country Homes • Batu Arang",lat:3.298,lon:101.522},
+ {n:"2506 Kuang",dest:"Kuala Lumpur • Rawang • Shah Alam",lat:3.285,lon:101.560},
+ {n:"2508 Templer's Park",dest:"Rawang • Batu Caves",lat:3.295,lon:101.610}];
 let scene=new THREE.Scene();scene.background=new THREE.Color(0x87b5d6);scene.fog=new THREE.Fog(0x87b5d6,350,1900);
 let camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,4000);
 let renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
 scene.add(new THREE.AmbientLight(0xffffff,.9));
 let sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(200,300,100);scene.add(sun);
-let ground=new THREE.Mesh(new THREE.BoxGeometry(6000,.2,6000),new THREE.MeshLambertMaterial({color:0x5d8a48}));
+let ground=new THREE.Mesh(new THREE.BoxGeometry(7000,.2,7000),new THREE.MeshLambertMaterial({color:0x5d8a48}));
 ground.position.y=-.15;scene.add(ground);
 const X=lon=>(lon-LON)*111320*Math.cos(LAT*Math.PI/180), Z=lat=>-(lat-LAT)*110540;
 let roads=[],pos=new THREE.Vector3(0,0,0),angle=Math.PI/2,speed=0,keys={};
@@ -54,23 +54,24 @@ function drawRoad(pts,tags){
    e.position.set((a.x+b.x)/2+Math.cos(r)*off,.08,(a.z+b.z)/2-Math.sin(r)*off);scene.add(e);});
  }
 }
-function isLATAR(t){return t.highway=="motorway"&&((t.ref||"").includes("E25")||(t.name||"").includes("Kuala Selangor")||(t.name||"").includes("LATAR"))}
+function isLATAR(t){return t.highway=="motorway"&&((t.ref||"").replace(/\s/g,"").includes("E25")||(t.name||"").includes("Kuala Selangor")||(t.name||"").includes("LATAR"))}
 function snapToLATAR(){
- let best=null,bd=1e18;
- roads.forEach(r=>{if(!isLATAR(r.tags))return;
+ let best=null,bd=1e18,e25=0,motorway=0;
+ roads.forEach(r=>{
+  if(r.tags.highway=="motorway")motorway++;
+  if(!isLATAR(r.tags))return;e25++;
   let mx=(r.a.x+r.b.x)/2,mz=(r.a.z+r.b.z)/2,d=mx*mx+mz*mz;
   if(d<bd){bd=d;best=r}});
- if(!best)roads.forEach(r=>{if(r.tags.highway!="motorway")return;
-  let mx=(r.a.x+r.b.x)/2,mz=(r.a.z+r.b.z)/2,d=mx*mx+mz*mz;
-  if(d<bd){bd=d;best=r}});
- if(!best)return;
- pos.set((best.a.x+best.b.x)/2,0,(best.a.z+best.b.z)/2);
- let dx=best.b.x-best.a.x,dz=best.b.z-best.a.z;
- if(dx<0){dx=-dx;dz=-dz}
- angle=Math.atan2(dx,dz);
+ if(best){
+  pos.set((best.a.x+best.b.x)/2,0,(best.a.z+best.b.z)/2);
+  let dx=best.b.x-best.a.x,dz=best.b.z-best.a.z;
+  if(dx<0){dx=-dx;dz=-dz}
+  angle=Math.atan2(dx,dz);
+ }
+ return {e25,motorway,found:!!best};
 }
 async function loadMap(){
- let q=`[out:json][timeout:25];(way["highway"](around:2600,${LAT},${LON});way["building"](around:1400,${LAT},${LON}););out geom;`;
+ let q=`[out:json][timeout:25];(way["highway"](around:3000,${LAT},${LON});way["building"](around:1200,${LAT},${LON}););out geom;`;
  try{
   let r=await fetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q));
   let j=await r.json(),rc=0,bc=0;
@@ -81,8 +82,8 @@ async function loadMap(){
     let cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cz=pts.reduce((s,p)=>s+p.z,0)/pts.length;
     let h=6+Math.random()*12,b=new THREE.Mesh(new THREE.BoxGeometry(12,h,12),new THREE.MeshLambertMaterial({color:0xd8cfc0}));
     b.position.set(cx,h/2,cz);scene.add(b);bc++;}});
-  snapToLATAR();
-  document.getElementById("info").innerHTML=`RONDA v4.2<br>E25 LATAR • Ijok → Rawang<br>${rc} jalan • ${bc} bangunan`;
+  let d=snapToLATAR();
+  document.getElementById("info").innerHTML=`RONDA v4.3<br>E25 LATAR • Ijok → Rawang<br>${rc} jalan • ${bc} bangunan<br>DEBUG motorway:${d.motorway} E25:${d.e25} snap:${d.found?"OK":"GAGAL"}`;
  }catch(e){document.getElementById("info").textContent="Peta gagal dimuatkan, refresh semula";}
 }
 loadMap();
@@ -95,10 +96,13 @@ let cabin=new THREE.Mesh(new THREE.BoxGeometry(1.7,.55,2),new THREE.MeshLambertM
 let head=new THREE.SpotLight(0xfff2b0,0,90,.5,.4);head.position.set(0,1,2);car.add(head);car.add(head.target);head.target.position.set(0,0,30);
 scene.add(car);
 ["gas","brake","left","right"].forEach(id=>{
- let el=document.getElementById(id);
- el.addEventListener("touchstart",e=>{e.preventDefault();keys[id]=true},{passive:false});
- el.addEventListener("touchend",e=>{e.preventDefault();keys[id]=false},{passive:false});
- el.onmousedown=()=>keys[id]=true;el.onmouseup=el.onmouseleave=()=>keys[id]=false;
+ let el=document.getElementById(id),old=el.style.background;
+ let on=e=>{e.preventDefault();keys[id]=true;el.style.background="#f9a825"};
+ let off=e=>{e.preventDefault();keys[id]=false;el.style.background=old};
+ el.addEventListener("touchstart",on,{passive:false});
+ el.addEventListener("touchend",off,{passive:false});
+ el.addEventListener("touchcancel",off,{passive:false});
+ el.onmousedown=on;el.onmouseup=off;el.onmouseleave=()=>{keys[id]=false;el.style.background=old};
 });
 let night=false,rain=false;
 document.getElementById("night").onclick=()=>{night=!night;scene.background.set(night?0x07111f:0x87b5d6);scene.fog.color.copy(scene.background);head.intensity=night?2.2:0};
@@ -118,8 +122,8 @@ function nearestRoad(){
 let frame=0;
 function animate(){
  requestAnimationFrame(animate);
- if(keys.gas)speed=speed<0?Math.min(speed+.5,0):Math.min(speed+.12,42);
- if(keys.brake)speed=speed>0?Math.max(speed-.4,0):Math.max(speed-.08,-10);
+ if(keys.gas)speed=speed<0?Math.min(speed+.6,0):Math.min(speed+.12,42);
+ if(keys.brake)speed=speed>0?Math.max(speed-.45,0):Math.max(speed-.18,-14);
  if(!keys.gas&&!keys.brake)speed*=speed>0?.995:.98;
  if(Math.abs(speed)<.02&&!keys.gas&&!keys.brake)speed=0;
  let steer=.022*Math.min(1,Math.abs(speed)/8)*(speed<0?-1:1);
